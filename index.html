@@ -1,0 +1,808 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>English Word Monsters V5: Ultimate</title>
+    
+    <!-- React & Babel -->
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Three.js (Fixed CDN Version) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/0.160.0/three.min.js"></script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Fredoka+One&family=Roboto:wght@400;700&display=swap');
+        
+        body { 
+            margin: 0; 
+            overflow: hidden; 
+            font-family: 'Roboto', sans-serif; 
+            background-color: #1a1a2e; 
+            color: white; 
+            user-select: none;
+            -webkit-touch-callout: none;
+        }
+        
+        .game-font { font-family: 'Fredoka One', cursive; }
+        
+        /* Custom Animations */
+        @keyframes shake {
+            0% { transform: translate(1px, 1px) rotate(0deg); }
+            10% { transform: translate(-1px, -2px) rotate(-1deg); }
+            20% { transform: translate(-3px, 0px) rotate(1deg); }
+            30% { transform: translate(3px, 2px) rotate(0deg); }
+            40% { transform: translate(1px, -1px) rotate(1deg); }
+            50% { transform: translate(-1px, 2px) rotate(-1deg); }
+            60% { transform: translate(-3px, 1px) rotate(0deg); }
+            70% { transform: translate(3px, 1px) rotate(-1deg); }
+            80% { transform: translate(-1px, -1px) rotate(1deg); }
+            90% { transform: translate(1px, 2px) rotate(0deg); }
+            100% { transform: translate(1px, -2px) rotate(-1deg); }
+        }
+        .shake-anim { animation: shake 0.5s; }
+
+        @keyframes pulse-glow {
+            0%, 100% { opacity: 0.3; }
+            50% { opacity: 0.6; }
+        }
+        .bg-pulse { animation: pulse-glow 4s infinite; }
+
+        /* Mobile specific fixes */
+        button { touch-action: manipulation; }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef } = React;
+
+        // --- 1. GAME DATA ---
+
+        const ELEMENTS = {
+            FIRE: { name: 'Fire', color: '#ff5e5e', hex: 0xff5e5e, bgHex: 0x1a0505, icon: '🔥', desc: 'Lava Dungeon' },
+            WATER: { name: 'Water', color: '#4facfe', hex: 0x4facfe, bgHex: 0x001133, icon: '💧', desc: 'Deep Ocean' },
+            GRASS: { name: 'Grass', color: '#43e97b', hex: 0x43e97b, bgHex: 0x051a05, icon: '🌿', desc: 'Magic Forest' },
+            ELECTRIC: { name: 'Electric', color: '#ffd700', hex: 0xffd700, bgHex: 0x111111, icon: '⚡', desc: 'Cyber Space' },
+            EARTH: { name: 'Earth', color: '#cd853f', hex: 0xcd853f, bgHex: 0x2a1a0a, icon: '🪨', desc: 'Stone Castle' }
+        };
+
+        const WORD_LIST = [
+            // Semester 1
+            { word: "I" }, { word: "am" }, { word: "the" }, { word: "a" }, { word: "to" },
+            { word: "like" }, { word: "he" }, { word: "is" }, { word: "have" }, { word: "my" },
+            { word: "we" }, { word: "make" }, { word: "me" }, { word: "for" }, { word: "with" },
+            { word: "she" }, { word: "see" }, { word: "look" }, { word: "of" }, { word: "are" },
+            { word: "that" }, { word: "do" }, { word: "you" }, { word: "they" },
+            { word: "one" }, { word: "two" }, { word: "three" }, { word: "four" }, { word: "five" },
+            { word: "here" }, { word: "go" }, { word: "from" },
+            { word: "yellow" }, { word: "blue" }, { word: "what" }, { word: "green" }, 
+            { word: "was" }, { word: "said" }, { word: "where" }, { word: "any" }, { word: "come" },
+            { word: "play" }, { word: "her" }, { word: "how" }, { word: "down" },
+            
+            // Semester 2
+            { word: "away" }, { word: "give" }, { word: "little" }, { word: "were" }, { word: "some" },
+            { word: "funny" }, { word: "live" }, { word: "know" }, { word: "going" }, { word: "find" },
+            { word: "over" }, { word: "again" }, { word: "all" }, { word: "now" }, { word: "pretty" },
+            { word: "black" }, { word: "brown" }, { word: "white" },
+            { word: "good" }, { word: "open" }, { word: "could" }, { word: "want" }, { word: "every" },
+            { word: "please" }, { word: "may" }, { word: "this" }, { word: "round" }, { word: "be" },
+            { word: "saw" }, { word: "our" }, { word: "eat" }, { word: "soon" }, { word: "walk" },
+            { word: "who" }, { word: "into" }, { word: "there" }, { word: "so" }, { word: "out" },
+            { word: "then" }, { word: "new" }, { word: "too" }, { word: "when" }, { word: "no" },
+            { word: "say" }, { word: "under" }
+        ];
+
+        // --- 2. AUDIO SYSTEM ---
+
+        const playSound = (type) => {
+            const AudioContext = window.AudioContext || window.webkitAudioContext;
+            if (!AudioContext) return;
+            const ctx = new AudioContext();
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+
+            const now = ctx.currentTime;
+            
+            if (type === 'hover') {
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(400, now);
+                osc.frequency.exponentialRampToValueAtTime(600, now + 0.1);
+                gain.gain.setValueAtTime(0.02, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+                osc.start(now);
+                osc.stop(now + 0.1);
+            } else if (type === 'tick') {
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(800, now);
+                osc.frequency.exponentialRampToValueAtTime(1200, now + 0.05);
+                gain.gain.setValueAtTime(0.3, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
+                osc.start(now);
+                osc.stop(now + 0.1);
+            } else if (type === 'correct') {
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(523.25, now); 
+                osc.frequency.setValueAtTime(659.25, now + 0.1);
+                osc.frequency.setValueAtTime(783.99, now + 0.2); 
+                gain.gain.setValueAtTime(0.1, now);
+                gain.gain.linearRampToValueAtTime(0, now + 0.4);
+                osc.start(now);
+                osc.stop(now + 0.4);
+            } else if (type === 'wrong') {
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(150, now);
+                osc.frequency.linearRampToValueAtTime(50, now + 0.4);
+                gain.gain.setValueAtTime(0.1, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.4);
+                osc.start(now);
+                osc.stop(now + 0.4);
+            } else if (type === 'dash') {
+                const bufferSize = ctx.sampleRate * 0.5;
+                const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+                const data = buffer.getChannelData(0);
+                for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
+                const noise = ctx.createBufferSource();
+                noise.buffer = buffer;
+                const filter = ctx.createBiquadFilter();
+                filter.type = 'lowpass';
+                filter.frequency.setValueAtTime(200, now);
+                filter.frequency.linearRampToValueAtTime(800, now + 0.3);
+                noise.connect(filter);
+                filter.connect(gain);
+                gain.gain.setValueAtTime(0.2, now);
+                gain.gain.linearRampToValueAtTime(0, now + 0.3);
+                noise.start(now);
+            } else if (type === 'impact') {
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(100, now);
+                osc.frequency.exponentialRampToValueAtTime(20, now + 0.2);
+                gain.gain.setValueAtTime(0.4, now);
+                gain.gain.exponentialRampToValueAtTime(0.01, now + 0.2);
+                osc.start(now);
+                osc.stop(now + 0.2);
+            }
+        };
+
+        const speakWord = (text) => {
+            if ('speechSynthesis' in window) {
+                window.speechSynthesis.cancel(); 
+                const utterance = new SpeechSynthesisUtterance(text);
+                utterance.lang = 'en-US';
+                utterance.rate = 0.85; 
+                utterance.pitch = 1.1;
+                window.speechSynthesis.speak(utterance);
+            }
+        };
+
+        // --- 3. THREE.JS SCENE ---
+
+        const ThreeScene = ({ element, gameState }) => {
+            const mountRef = useRef(null);
+            const sceneRef = useRef(null);
+            const cameraRef = useRef(null);
+            const playerRef = useRef(null);
+            const enemyRef = useRef(null);
+            const animationRef = useRef(null);
+            const [isThreeReady, setIsThreeReady] = useState(false);
+
+            useEffect(() => {
+                // Poll for THREE if not immediately available
+                if (window.THREE) {
+                    setIsThreeReady(true);
+                } else {
+                    const timer = setInterval(() => {
+                        if (window.THREE) {
+                            setIsThreeReady(true);
+                            clearInterval(timer);
+                        }
+                    }, 100);
+                    return () => clearInterval(timer);
+                }
+            }, []);
+
+            useEffect(() => {
+                if (!isThreeReady || !mountRef.current) return;
+                const THREE = window.THREE;
+
+                // Init Scene
+                const scene = new THREE.Scene();
+                const bgHex = element ? ELEMENTS[element].bgHex : 0x000000;
+                scene.background = new THREE.Color(bgHex);
+                scene.fog = new THREE.Fog(bgHex, 10, 40);
+                sceneRef.current = scene;
+
+                const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+                camera.position.set(0, 4, 14); 
+                camera.lookAt(0, 1, 0);
+                cameraRef.current = camera;
+
+                const renderer = new THREE.WebGLRenderer({ antialias: true });
+                renderer.setSize(window.innerWidth, window.innerHeight);
+                renderer.shadowMap.enabled = true;
+                mountRef.current.appendChild(renderer.domElement);
+
+                // Lights
+                const ambient = new THREE.AmbientLight(0xffffff, 0.6);
+                scene.add(ambient);
+                const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+                dirLight.position.set(5, 10, 7);
+                scene.add(dirLight);
+
+                if (element) {
+                    createEnvironment(THREE, element, scene);
+                    
+                    const player = createPlayerMonster(THREE, element);
+                    player.position.set(-5, 0, 0);
+                    player.rotation.y = Math.PI / 4;
+                    scene.add(player);
+                    playerRef.current = player;
+
+                    // Random Enemy Element
+                    const keys = Object.keys(ELEMENTS);
+                    const enemyType = keys[Math.floor(Math.random() * keys.length)];
+                    const enemy = createEnemyMonster(THREE, enemyType);
+                    enemy.position.set(5, 0, 0);
+                    enemy.rotation.y = -Math.PI / 4;
+                    scene.add(enemy);
+                    enemyRef.current = enemy;
+                }
+
+                // Animation Loop
+                const clock = new THREE.Clock();
+                const explosions = [];
+
+                const animate = () => {
+                    animationRef.current = requestAnimationFrame(animate);
+                    const dt = clock.getDelta();
+                    const time = clock.getElapsedTime();
+
+                    if (playerRef.current) playerRef.current.position.y = Math.sin(time * 2) * 0.2;
+                    if (enemyRef.current) enemyRef.current.position.y = Math.sin(time * 3) * 0.3 + 1;
+
+                    // --- Combat Logic (Rush) ---
+                    const performRush = (attacker, target, isPlayer) => {
+                        if (!attacker.userData.animState) return;
+                        const state = attacker.userData.animState;
+                        const startPos = isPlayer ? -5 : 5;
+                        const targetPos = isPlayer ? 3 : -3; 
+                        
+                        if (state === 'RUSH_IN') {
+                            attacker.userData.animProgress = (attacker.userData.animProgress || 0) + dt * 4; 
+                            const t = Math.min(attacker.userData.animProgress, 1);
+                            const ease = t * t; 
+                            attacker.position.x = THREE.MathUtils.lerp(startPos, targetPos, ease);
+                            
+                            if (t >= 1) {
+                                playSound('impact');
+                                attacker.userData.animState = 'IMPACT';
+                                attacker.userData.animProgress = 0;
+                                
+                                // HIT EFFECTS
+                                target.userData.shake = 0.4; 
+
+                                // Only create explosions if Player Hits Enemy
+                                const color = isPlayer ? ELEMENTS[element].hex : 0xaaaaaa;
+                                const exp = createExplosion(THREE, target.position, color);
+                                scene.add(exp);
+                                explosions.push(exp);
+                                
+                                // Camera Shake
+                                camera.position.x = (Math.random()-0.5) * 0.5;
+                                camera.position.y = 4 + (Math.random()-0.5) * 0.5;
+                            }
+                        } else if (state === 'IMPACT') {
+                            attacker.userData.animProgress += dt;
+                            if(attacker.userData.animProgress > 0.15) {
+                                attacker.userData.animState = 'RETREAT';
+                                attacker.userData.animProgress = 0;
+                            }
+                        } else if (state === 'RETREAT') {
+                            attacker.userData.animProgress += dt * 2;
+                            const t = Math.min(attacker.userData.animProgress, 1);
+                            attacker.position.x = THREE.MathUtils.lerp(targetPos, startPos, t);
+                            if (t >= 1) {
+                                attacker.userData.animState = null;
+                                attacker.userData.animProgress = 0;
+                                camera.position.set(0, 4, 14); 
+                            }
+                        }
+                    };
+
+                    if (playerRef.current && playerRef.current.userData.animState) performRush(playerRef.current, enemyRef.current, true);
+                    if (enemyRef.current && enemyRef.current.userData.animState) performRush(enemyRef.current, playerRef.current, false);
+
+                    // --- Shake Logic ---
+                    [playerRef.current, enemyRef.current].forEach(mesh => {
+                        if(mesh && mesh.userData.shake > 0) {
+                            mesh.userData.shake -= dt;
+                            mesh.rotation.z = (Math.random()-0.5) * 0.5; 
+                            mesh.position.z = (Math.random()-0.5) * 0.2; 
+                        } else if (mesh) {
+                            mesh.rotation.z = 0;
+                            mesh.position.z = 0;
+                        }
+                    });
+
+                    // --- Particles ---
+                    for(let i=explosions.length-1; i>=0; i--) {
+                        const p = explosions[i];
+                        const positions = p.geometry.attributes.position.array;
+                        const vels = p.userData.velocities;
+                        for(let j=0; j<vels.length; j+=3) {
+                            positions[j] += vels[j];
+                            positions[j+1] += vels[j+1];
+                            positions[j+2] += vels[j+2];
+                        }
+                        p.geometry.attributes.position.needsUpdate = true;
+                        p.userData.life--;
+                        p.material.opacity = p.userData.life / 40;
+                        if(p.userData.life <= 0) {
+                            scene.remove(p);
+                            explosions.splice(i, 1);
+                        }
+                    }
+
+                    renderer.render(scene, camera);
+                };
+                animate();
+
+                const handleResize = () => {
+                    camera.aspect = window.innerWidth / window.innerHeight;
+                    camera.updateProjectionMatrix();
+                    renderer.setSize(window.innerWidth, window.innerHeight);
+                };
+                window.addEventListener('resize', handleResize);
+
+                return () => {
+                    cancelAnimationFrame(animationRef.current);
+                    window.removeEventListener('resize', handleResize);
+                    if(mountRef.current && renderer.domElement) mountRef.current.removeChild(renderer.domElement);
+                };
+            }, [element, isThreeReady]);
+
+            useEffect(() => {
+                if (!isThreeReady) return;
+                
+                if (gameState.action === 'ATTACK_PLAYER') {
+                    if (playerRef.current) {
+                        playerRef.current.userData.animState = 'RUSH_IN';
+                        playerRef.current.userData.animProgress = 0;
+                        playSound('dash');
+                    }
+                }
+                if (gameState.action === 'ATTACK_ENEMY') {
+                    if (enemyRef.current) {
+                        enemyRef.current.userData.animState = 'RUSH_IN';
+                        enemyRef.current.userData.animProgress = 0;
+                        playSound('dash');
+                    }
+                }
+            }, [gameState, isThreeReady]);
+
+            return <div ref={mountRef} className="absolute inset-0 z-0" />;
+        };
+
+        // --- ASSET GENERATORS ---
+        
+        const createEnvironment = (THREE, type, scene) => {
+            const group = new THREE.Group();
+            
+            // Ground
+            const groundGeo = new THREE.PlaneGeometry(100, 100);
+            let groundColor = 0x222222;
+            if(type === 'FIRE') groundColor = 0x1a0505; 
+            if(type === 'WATER') groundColor = 0x001122; 
+            if(type === 'GRASS') groundColor = 0x052205; 
+            if(type === 'ELECTRIC') groundColor = 0x000000; 
+            if(type === 'EARTH') groundColor = 0x333333; 
+
+            const groundMat = new THREE.MeshPhongMaterial({ color: groundColor, shininess: 5 });
+            const ground = new THREE.Mesh(groundGeo, groundMat);
+            ground.rotation.x = -Math.PI/2;
+            ground.position.y = -2;
+            group.add(ground);
+
+            // Props
+            if (type === 'GRASS') { 
+                const trunkGeo = new THREE.CylinderGeometry(0.3, 0.5, 2);
+                const trunkMat = new THREE.MeshLambertMaterial({color: 0x5c4033});
+                const leavesGeo = new THREE.ConeGeometry(2, 4, 8);
+                const leavesMat = new THREE.MeshLambertMaterial({color: 0x2d5a27});
+                for(let i=0; i<30; i++) {
+                    const tree = new THREE.Group();
+                    const trunk = new THREE.Mesh(trunkGeo, trunkMat);
+                    trunk.position.y = 1;
+                    const leaves = new THREE.Mesh(leavesGeo, leavesMat);
+                    leaves.position.y = 3;
+                    tree.add(trunk); tree.add(leaves);
+                    tree.position.set((Math.random()-0.5)*50, -2, (Math.random()-0.5)*40 - 15);
+                    const s = 0.8 + Math.random()*0.5;
+                    tree.scale.set(s,s,s);
+                    group.add(tree);
+                }
+            } else if (type === 'FIRE') { 
+                const colGeo = new THREE.CylinderGeometry(0.5, 0.5, 6, 8);
+                const colMat = new THREE.MeshLambertMaterial({color: 0x331111});
+                const rockGeo = new THREE.DodecahedronGeometry(0.8);
+                for(let i=0; i<10; i++) { 
+                    const col = new THREE.Mesh(colGeo, colMat);
+                    col.position.set((Math.random()-0.5)*50, 1, (Math.random()-0.5)*40 - 10);
+                    group.add(col);
+                }
+                for(let i=0; i<20; i++) { 
+                    const rock = new THREE.Mesh(rockGeo, new THREE.MeshBasicMaterial({color: 0xff4400}));
+                    rock.position.set((Math.random()-0.5)*60, Math.random()*5, (Math.random()-0.5)*40 - 5);
+                    rock.scale.multiplyScalar(0.2 + Math.random()*0.3);
+                    group.add(rock);
+                }
+            } else if (type === 'WATER') { 
+                const colGeo = new THREE.BoxGeometry(1, 4, 1);
+                const colMat = new THREE.MeshLambertMaterial({color: 0x224466});
+                for(let i=0; i<15; i++) {
+                    const ruin = new THREE.Mesh(colGeo, colMat);
+                    ruin.position.set((Math.random()-0.5)*60, 0, (Math.random()-0.5)*40 - 10);
+                    ruin.rotation.y = Math.random();
+                    ruin.rotation.z = (Math.random()-0.5)*0.2;
+                    group.add(ruin);
+                }
+                const bGeo = new THREE.SphereGeometry(0.2);
+                const bMat = new THREE.MeshBasicMaterial({color: 0x88ccff, transparent: true, opacity: 0.3});
+                for(let i=0; i<40; i++) {
+                    const b = new THREE.Mesh(bGeo, bMat);
+                    b.position.set((Math.random()-0.5)*50, Math.random()*8, (Math.random()-0.5)*30);
+                    group.add(b);
+                }
+            } else if (type === 'ELECTRIC') { 
+                const grid = new THREE.GridHelper(100, 50, 0x00ffff, 0x003333);
+                grid.position.y = -1.9;
+                group.add(grid);
+                const starGeo = new THREE.SphereGeometry(0.1);
+                const starMat = new THREE.MeshBasicMaterial({color: 0xffffff});
+                for(let i=0; i<50; i++) {
+                    const star = new THREE.Mesh(starGeo, starMat);
+                    star.position.set((Math.random()-0.5)*80, Math.random()*20, (Math.random()-0.5)*40 - 20);
+                    group.add(star);
+                }
+                const geoGeo = new THREE.IcosahedronGeometry(1);
+                const geoMat = new THREE.MeshBasicMaterial({color: 0xffff00, wireframe: true});
+                for(let i=0; i<5; i++) {
+                    const g = new THREE.Mesh(geoGeo, geoMat);
+                    g.position.set((Math.random()-0.5)*60, 2+Math.random()*4, (Math.random()-0.5)*40 - 15);
+                    group.add(g);
+                }
+            } else if (type === 'EARTH') { 
+                const wallGeo = new THREE.BoxGeometry(4, 6, 2);
+                const wallMat = new THREE.MeshLambertMaterial({color: 0x555555});
+                const towerGeo = new THREE.CylinderGeometry(1.5, 1.5, 8, 8);
+                const towerRoof = new THREE.ConeGeometry(2, 3, 8);
+                const roofMat = new THREE.MeshLambertMaterial({color: 0x332222});
+                
+                for(let i=-3; i<=3; i+=2) {
+                    const wall = new THREE.Mesh(wallGeo, wallMat);
+                    wall.position.set(i*6, 1, -20);
+                    group.add(wall);
+                }
+                const t1 = new THREE.Group();
+                const base = new THREE.Mesh(towerGeo, wallMat); base.position.y=2;
+                const top = new THREE.Mesh(towerRoof, roofMat); top.position.y=7;
+                t1.add(base); t1.add(top);
+                t1.position.set(-15, -2, -15);
+                group.add(t1);
+
+                const t2 = t1.clone();
+                t2.position.set(15, -2, -15);
+                group.add(t2);
+            }
+
+            scene.add(group);
+        };
+        
+        const createPlayerMonster = (THREE, elementType) => {
+            const group = new THREE.Group();
+            const mainColor = ELEMENTS[elementType].hex;
+            const mat = new THREE.MeshPhongMaterial({ color: mainColor, shininess: 80 });
+
+            let body;
+            if (elementType === 'FIRE') { 
+                body = new THREE.Mesh(new THREE.SphereGeometry(1.2, 32, 32), mat);
+                const wingGeo = new THREE.ConeGeometry(0.5, 1.5, 4);
+                const w1 = new THREE.Mesh(wingGeo, mat); w1.position.set(0.8, 0.5, -0.5); w1.rotation.set(0.5, 0, -0.5);
+                const w2 = new THREE.Mesh(wingGeo, mat); w2.position.set(-0.8, 0.5, -0.5); w2.rotation.set(0.5, 0, 0.5);
+                group.add(w1); group.add(w2);
+                const tail = new THREE.Mesh(new THREE.ConeGeometry(0.3, 1.2, 8), mat);
+                tail.position.set(0, -0.8, -1); tail.rotation.x = -1; group.add(tail);
+            } else if (elementType === 'WATER') { 
+                const shellMat = new THREE.MeshPhongMaterial({ color: 0x4facfe, transparent: true, opacity: 0.6, shininess: 100 });
+                body = new THREE.Mesh(new THREE.SphereGeometry(1.2, 32, 32), shellMat);
+                group.add(new THREE.Mesh(new THREE.SphereGeometry(0.6), new THREE.MeshLambertMaterial({color: 0x0000ff})));
+                const b1 = new THREE.Mesh(new THREE.SphereGeometry(0.3), shellMat); b1.position.set(0.5, 1, 0);
+                group.add(b1);
+            } else if (elementType === 'GRASS') {
+                body = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 32), mat);
+                const petalGeo = new THREE.ConeGeometry(0.3, 1, 4);
+                const petalMat = new THREE.MeshBasicMaterial({color: 0xffaaaa});
+                for(let i=0; i<5; i++) {
+                    const p = new THREE.Mesh(petalGeo, petalMat);
+                    p.position.y = 0.9; p.rotation.x = 0.5; p.rotation.y = (i/5)*Math.PI*2;
+                    group.add(p);
+                }
+            } else { 
+                body = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 32), mat);
+                const earGeo = new THREE.SphereGeometry(0.4);
+                const e1 = new THREE.Mesh(earGeo, mat); e1.position.set(0.8, 0.8, 0);
+                const e2 = new THREE.Mesh(earGeo, mat); e2.position.set(-0.8, 0.8, 0);
+                group.add(e1); group.add(e2);
+            }
+            group.add(body);
+
+            const eyeGroup = new THREE.Group();
+            const eyeGeo = new THREE.SphereGeometry(0.35, 32, 32);
+            const scleraMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+            const pupilMat = new THREE.MeshBasicMaterial({ color: 0x000000 });
+            const shineMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+            const createEye = (x) => {
+                const eye = new THREE.Mesh(eyeGeo, scleraMat);
+                eye.position.set(x, 0.2, 0.85);
+                const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.18), pupilMat); pupil.position.z = 0.25;
+                const shine = new THREE.Mesh(new THREE.SphereGeometry(0.08), shineMat); shine.position.set(0.1, 0.1, 0.35);
+                eye.add(pupil); eye.add(shine); return eye;
+            }
+            eyeGroup.add(createEye(-0.35)); eyeGroup.add(createEye(0.35));
+            group.add(eyeGroup);
+            group.userData = { id: 'player', type: elementType };
+            return group;
+        };
+
+        const createEnemyMonster = (THREE, elementType) => {
+            const group = new THREE.Group();
+            const mat = new THREE.MeshPhongMaterial({ color: 0x440044, shininess: 20, flatShading: true }); 
+            const body = new THREE.Mesh(new THREE.IcosahedronGeometry(1.3, 0), mat);
+            group.add(body);
+
+            const wingShape = new THREE.Shape();
+            wingShape.moveTo(0,0); wingShape.lineTo(1.8, 1.2); wingShape.lineTo(1.2, -0.2); wingShape.lineTo(0.5, 0.5); wingShape.lineTo(0,0);
+            const wingGeo = new THREE.ExtrudeGeometry(wingShape, {depth: 0.1, bevelEnabled: false});
+            const w1 = new THREE.Mesh(wingGeo, mat); w1.position.set(0.8, 0.2, -0.5); w1.rotation.y = -0.5;
+            const w2 = new THREE.Mesh(wingGeo, mat); w2.position.set(-0.8, 0.2, -0.5); w2.rotation.y = 3.5;
+            group.add(w1); group.add(w2);
+
+            let eyeGeo;
+            if (THREE.CapsuleGeometry) {
+                 eyeGeo = new THREE.CapsuleGeometry(0.15, 0.4, 4, 8);
+            } else {
+                 eyeGeo = new THREE.CylinderGeometry(0.15, 0.15, 0.4, 8);
+            }
+            
+            const eyeMat = new THREE.MeshBasicMaterial({ color: 0xffaa00 }); 
+            const lEye = new THREE.Mesh(eyeGeo, eyeMat); lEye.position.set(-0.4, 0.3, 1); lEye.rotation.z = 0.5; lEye.rotation.x = 1.5;
+            const rEye = new THREE.Mesh(eyeGeo, eyeMat); rEye.position.set(0.4, 0.3, 1); rEye.rotation.z = -0.5; rEye.rotation.x = 1.5;
+            group.add(lEye); group.add(rEye);
+
+            const f1 = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.4), new THREE.MeshBasicMaterial({color:0xffffff})); f1.position.set(0.2, -0.3, 1.1); f1.rotation.x = 3;
+            const f2 = f1.clone(); f2.position.set(-0.2, -0.3, 1.1);
+            group.add(f1); group.add(f2);
+            group.userData = { id: 'enemy', type: elementType };
+            return group;
+        };
+
+        const createExplosion = (THREE, position, color) => {
+            const pCount = 30;
+            const geo = new THREE.BufferGeometry();
+            const positions = []; const velocities = []; const colors = [];
+            const baseC = new THREE.Color(color); const goldC = new THREE.Color(0xffdd44);
+            for(let i=0; i<pCount; i++) {
+                positions.push(position.x, position.y, position.z);
+                const theta = Math.random()*Math.PI*2; const phi = Math.random()*Math.PI; const speed = 0.2+Math.random()*0.3;
+                velocities.push(Math.sin(phi)*Math.cos(theta)*speed, Math.sin(phi)*Math.sin(theta)*speed, Math.cos(phi)*speed);
+                const c = Math.random()>0.5 ? baseC : goldC; colors.push(c.r, c.g, c.b);
+            }
+            geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+            geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+            const mat = new THREE.PointsMaterial({ size: 0.6, vertexColors: true, transparent: true });
+            const points = new THREE.Points(geo, mat); points.userData = { velocities: velocities, life: 40 };
+            return points;
+        };
+
+        // --- 4. MAIN APP ---
+
+        function App() {
+            const [screen, setScreen] = useState('intro');
+            const [myElement, setMyElement] = useState(null);
+            const [playerHP, setPlayerHP] = useState(100);
+            const [enemyHP, setEnemyHP] = useState(100);
+            const [currentWord, setCurrentWord] = useState(null);
+            const [options, setOptions] = useState([]);
+            const [timer, setTimer] = useState(8);
+            const [roundResult, setRoundResult] = useState(null);
+            const [animState, setAnimState] = useState({ action: 'IDLE', timestamp: 0 });
+            const timerRef = useRef(null);
+
+            const getRandomWord = () => WORD_LIST[Math.floor(Math.random() * WORD_LIST.length)];
+
+            const generateRound = () => {
+                setRoundResult(null);
+                setAnimState({ action: 'IDLE', timestamp: 0 });
+                
+                const target = getRandomWord();
+                const distractors = [];
+                while(distractors.length < 3) {
+                    const d = getRandomWord();
+                    if (d.word !== target.word && !distractors.includes(d)) distractors.push(d);
+                }
+                const allOpts = [...distractors, target].sort(() => Math.random() - 0.5);
+                
+                setCurrentWord(target);
+                setOptions(allOpts);
+                setTimer(8);
+                
+                speakWord(target.word);
+                
+                if (timerRef.current) clearInterval(timerRef.current);
+                
+                let timeLeft = 8;
+                timerRef.current = setInterval(() => {
+                    timeLeft -= 1;
+                    setTimer(timeLeft);
+                    if (timeLeft <= 4 && timeLeft > 0) playSound('tick');
+                    if (timeLeft <= 0) {
+                        clearInterval(timerRef.current);
+                        handleAnswer(null, target); 
+                    }
+                }, 1000);
+            };
+
+            const handleAnswer = (selectedWord, target) => {
+                clearInterval(timerRef.current);
+                const isCorrect = selectedWord && selectedWord.word === target.word;
+
+                if (isCorrect) {
+                    setRoundResult('correct');
+                    playSound('correct');
+                    setAnimState({ action: 'ATTACK_PLAYER', timestamp: Date.now() });
+                    setTimeout(() => setEnemyHP(prev => Math.max(0, prev - 20)), 500); 
+                } else {
+                    setRoundResult(selectedWord ? 'wrong' : 'timeout');
+                    playSound('wrong');
+                    setAnimState({ action: 'ATTACK_ENEMY', timestamp: Date.now() });
+                    setTimeout(() => setPlayerHP(prev => Math.max(0, prev - 20)), 500);
+                }
+            };
+
+            useEffect(() => {
+                if (playerHP <= 0) {
+                    setTimeout(() => { speakWord("You failed, try next time"); setScreen('end_lose'); }, 2000);
+                } else if (enemyHP <= 0) {
+                    setTimeout(() => { speakWord("Congratulation you are the winner"); setScreen('end_win'); }, 2000);
+                } else if (roundResult) {
+                    const next = setTimeout(() => generateRound(), 2500);
+                    return () => clearTimeout(next);
+                }
+            }, [playerHP, enemyHP, roundResult]);
+
+            const startGame = (elementKey) => {
+                setMyElement(elementKey);
+                setScreen('battle');
+                setPlayerHP(100);
+                setEnemyHP(100);
+                setTimeout(() => generateRound(), 1000);
+            };
+
+            // Renders
+            const renderIntro = () => (
+                <div className="flex flex-col items-center justify-center h-screen bg-slate-900 relative z-10 font-sans overflow-hidden">
+                    <div className="absolute inset-0 bg-[url('https://www.transparenttextures.com/patterns/stardust.png')] opacity-30 animate-pulse"></div>
+                    <h1 className="text-6xl md:text-8xl text-transparent bg-clip-text bg-gradient-to-r from-yellow-400 to-red-500 mb-8 text-center drop-shadow-2xl relative z-10 game-font">
+                        English Word<br/>Monsters<br/>
+                        <span className="text-2xl text-white tracking-widest uppercase mt-4 block opacity-80">V5 Ultimate</span>
+                    </h1>
+                    <button onClick={() => setScreen('select')} className="relative z-10 px-16 py-6 bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-500 hover:to-purple-500 rounded-2xl text-3xl font-bold text-white shadow-2xl transition-all transform hover:scale-105 active:scale-95">
+                        START ADVENTURE
+                    </button>
+                </div>
+            );
+
+            const renderSelect = () => (
+                <div className="flex flex-col items-center justify-center h-screen bg-slate-900 relative z-10 p-4 font-sans">
+                    <h2 className="text-4xl text-white mb-10 game-font">Choose Your Guardian</h2>
+                    <div className="flex flex-wrap justify-center gap-6 max-w-5xl">
+                        {Object.entries(ELEMENTS).map(([key, data]) => (
+                            <button key={key} onClick={() => startGame(key)} className="group flex flex-col items-center p-6 rounded-3xl border-4 bg-slate-800 transition-all hover:scale-110 active:scale-95 hover:bg-slate-700" style={{ borderColor: data.color, boxShadow: `0 0 20px ${data.color}40` }}>
+                                <div className="text-6xl mb-4 transform group-hover:rotate-12 transition-transform">{data.icon}</div>
+                                <span className="text-2xl font-bold text-white mb-1">{data.name}</span>
+                                <span className="text-sm opacity-70 uppercase tracking-widest" style={{color: data.color}}>{data.desc}</span>
+                            </button>
+                        ))}
+                    </div>
+                </div>
+            );
+
+            const renderBattle = () => (
+                <>
+                    <ThreeScene element={myElement} gameState={animState} playerHealth={playerHP} enemyHealth={enemyHP} />
+                    <div className="absolute inset-0 z-10 flex flex-col justify-between p-4 md:p-6 pointer-events-none font-sans">
+                        {/* HUD */}
+                        <div className="flex justify-between items-start w-full max-w-6xl mx-auto">
+                            <div className={`bg-slate-900/60 backdrop-blur-md border-2 p-4 rounded-2xl w-5/12 transition-transform duration-100 ${roundResult==='wrong'?'translate-x-[-10px] border-red-500':'border-white/20'}`}>
+                                <div className="flex justify-between mb-2">
+                                    <span className="font-bold text-xl text-white drop-shadow-md">{ELEMENTS[myElement]?.icon} YOU</span>
+                                    <span className="font-bold text-white text-xl">{playerHP}</span>
+                                </div>
+                                <div className="h-6 bg-slate-800 rounded-full overflow-hidden border border-white/10">
+                                    <div className="h-full transition-all duration-300 shadow-[0_0_15px_rgba(74,222,128,0.5)]" style={{width: `${playerHP}%`, backgroundColor: playerHP>30?'#4ade80':'#ef4444'}}></div>
+                                </div>
+                            </div>
+                            <div className="flex flex-col items-center">
+                                <div className={`text-8xl font-black drop-shadow-[0_5px_5px_rgba(0,0,0,0.8)] transition-all game-font ${timer<=3 ? 'text-red-500 scale-125 shake-anim' : 'text-white'}`}>
+                                    {timer}
+                                </div>
+                                <button className="mt-4 pointer-events-auto bg-white/20 hover:bg-white/30 p-4 rounded-full backdrop-blur transition-colors" onClick={() => currentWord && speakWord(currentWord.word)}>🔊</button>
+                            </div>
+                            <div className={`bg-slate-900/60 backdrop-blur-md border-2 p-4 rounded-2xl w-5/12 transition-transform duration-100 ${roundResult==='correct'?'translate-x-[10px] border-red-500':'border-white/20'}`}>
+                                <div className="flex justify-between mb-2">
+                                    <span className="font-bold text-white text-xl">{enemyHP}</span>
+                                    <span className="font-bold text-xl text-purple-400 drop-shadow-md">BOSS 👿</span>
+                                </div>
+                                <div className="h-6 bg-slate-800 rounded-full overflow-hidden border border-white/10">
+                                    <div className="h-full transition-all duration-300 shadow-[0_0_15px_rgba(239,68,68,0.5)]" style={{width: `${enemyHP}%`, backgroundColor: enemyHP>30?'#c084fc':'#ef4444'}}></div>
+                                </div>
+                            </div>
+                        </div>
+                        {/* Damage */}
+                        {(roundResult) && (
+                            <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 text-8xl font-black animate-bounce drop-shadow-[0_10px_0_rgba(0,0,0,1)] z-50 stroke-black game-font" style={{ color: roundResult==='correct' ? '#fbbf24' : '#ef4444', textShadow: '0 0 20px rgba(0,0,0,0.5)' }}>
+                                {roundResult === 'correct' ? "CRITICAL!" : roundResult === 'timeout' ? "TIME'S UP!" : "MISS!"}
+                            </div>
+                        )}
+                        {/* Options */}
+                        <div className="w-full max-w-5xl mx-auto pointer-events-auto mb-6">
+                            <div className="grid grid-cols-2 gap-6">
+                                {options.map((opt, idx) => {
+                                    let statusClass = "bg-slate-800/60 border-white/10 hover:bg-slate-700/80 hover:scale-[1.02]";
+                                    if (roundResult) {
+                                        if (opt.word === currentWord.word) statusClass = "bg-green-500 border-green-400 scale-105 shadow-[0_0_40px_#22c55e] z-10";
+                                        else statusClass = "opacity-20 bg-gray-900 scale-95";
+                                    }
+                                    return (
+                                        <button key={idx} onClick={() => handleAnswer(opt, currentWord)} disabled={!!roundResult} className={`backdrop-blur-xl border-4 p-6 md:p-8 rounded-3xl text-3xl md:text-5xl font-bold text-white transition-all transform active:scale-95 active:border-white/50 game-font ${statusClass}`} style={{ textShadow: '0 2px 5px rgba(0,0,0,0.3)' }}>
+                                            {opt.word}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        </div>
+                    </div>
+                </>
+            );
+
+            return (
+                <div className="w-full h-screen overflow-hidden bg-slate-900">
+                    {screen === 'intro' && renderIntro()}
+                    {screen === 'select' && renderSelect()}
+                    {screen === 'battle' && renderBattle()}
+                    {(screen === 'end_win' || screen === 'end_lose') && (
+                        <div className="flex flex-col items-center justify-center h-screen bg-slate-900 relative z-10 font-sans">
+                            <h2 className={`text-6xl md:text-8xl mb-6 drop-shadow-2xl relative z-10 game-font ${screen === 'end_win' ? 'text-green-400' : 'text-red-500'}`}>
+                                {screen === 'end_win' ? 'VICTORY!' : 'DEFEAT'}
+                            </h2>
+                            <button onClick={() => setScreen('select')} className="relative z-10 px-12 py-4 bg-white text-slate-900 rounded-full text-2xl font-bold hover:scale-105 transition-all">Play Again</button>
+                        </div>
+                    )}
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
